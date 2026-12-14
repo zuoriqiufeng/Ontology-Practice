@@ -47,7 +47,13 @@ def main() -> int:
         len(dur), _pct(dur, 50), _pct(dur, 95), (max(dur) if dur else None)))
     big = [r for r in rows if r.get("tool") == "search_qdrant"
            and isinstance(r.get("out_chars"), (int, float)) and r["out_chars"] > 12000]
-    print("search out_chars>12000: %d" % len(big))
+    big_call = [r for r in big if r.get("record_type") == "call"]
+    big_detail = [r for r in big if r.get("record_type") != "call"]
+    print("search out_chars>12000: total=%d call(final告警)=%d call_detail(raw容忍)=%d"
+          % (len(big), len(big_call), len(big_detail)))
+    if big_call:
+        days = sorted({str(r.get("ts", ""))[:10] for r in big_call})
+        print("  大 final 行分布: %s（104 号裁剪加固前=旧构建，加固后出现则回归）" % days)
     cold = [r for r in rows if "bkn_load" in str(r.get("record_type", ""))
             or r.get("tool") == "bkn_load"]
     print("bkn_load rows=%d" % len(cold))

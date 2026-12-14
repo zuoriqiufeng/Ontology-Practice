@@ -99,6 +99,14 @@ def _cache_version() -> str:
         return ""
 
 
+def _is_knowledge_intent(q):
+    """104：知识型问题判定（how/what/能不能/方法等）；仅 L0 且无副作用信号时用。"""
+    if not q:
+        return False
+    from .constants import KNOWLEDGE_INTENT_WORDS
+    return any(w and w in q for w in KNOWLEDGE_INTENT_WORDS)
+
+
 def ask(args, **kwargs):
     from .tools import HANDLERS, _init, _log_exempt_call  # 懒加载，避免 tools→ask→tools 循环
     _init()
@@ -135,6 +143,16 @@ def ask(args, **kwargs):
     enrich_items, enrich_err, enrich_top = [], "", 0.0
     if tool is None:
         payload = _trim(_needs_payload(meta), 600)
+        # 104：L0 纯知识型问题（无信号、无锚点）→ 让模型直接以知识作答，不落 no_primary/needs
+        if (not _sigs) and tier == "L0" and not meta.get("code_detected") and _is_knowledge_intent(q):
+            payload = {
+                "answer": ("知识型问题（无环境锚点、无错误码）：请直接依据你的知识回答；"
+                           "如涉产品组件/报错码，可 search_qdrant 检索本体或参考相关 skill。"),
+                "tier": "L0",
+                "code_origin": "knowledge_intent",
+                "ref": "detail=ref 取本体",
+                "confidence": "medium",
+            }
         if _sigs:
             attach_intents(payload, _sigs, _primary)
             if (not any(s.kind in ("error_code", "symptom", "operation") for s in _sigs)

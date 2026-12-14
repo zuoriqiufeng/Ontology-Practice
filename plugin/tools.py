@@ -1333,6 +1333,13 @@ def search_qdrant_handler(args, **kwargs):
     """
     # ── 批量模式: queries 参数存在 → 线程池并行 ──
     _qh_t0 = time.monotonic()  # 1C: search 内自计时（不依赖 _call_ctx threading.local）
+    # 104：为 cache 事件提供 task/session 上下文（threads 用普通全局兜底）
+    from . import retrieval_cache as _rc
+    try:
+        _rc.set_context(task_id=(kwargs or {}).get("task_id"),
+                        session_id=(kwargs or {}).get("session_id"))
+    except Exception:
+        pass
     queries_spec = args.get("queries")
     if queries_spec and isinstance(queries_spec, list) and len(queries_spec) > 0:
         raw = json.loads(_search_qdrant_batch_inner(

@@ -34,6 +34,14 @@ _store: dict = {}
 _stats = {"hit": 0, "miss": 0}
 # 90：会话上下文（由 tools._timed_handler 在真入口灌入），供缓存命中写 usage 时带 task/session
 _SESS = contextvars.ContextVar("bkn_retrieval_cache_sess", default=None)
+# 104：batch 线程不继承 ContextVar，用普通全局兜底（同一调用内线程共享）
+_CTX = {}
+
+
+def set_context(task_id=None, session_id=None) -> None:
+    """104：为 cache 事件提供任务/会话上下文（batch 线程可用）。"""
+    global _CTX
+    _CTX = {"task_id": task_id or "", "session_id": session_id or ""}
 
 
 def set_session_context(sess) -> None:
@@ -126,6 +134,11 @@ def log_cache_event(layer: str, result: str) -> None:
             fields["task_id"] = s["task_id"]
         if s.get("session_id"):
             fields["session_id"] = s["session_id"]
+        # 104 兜底：threads 无上下文时用 handler 设置的 _CTX
+        if not fields.get("task_id") and _CTX.get("task_id"):
+            fields["task_id"] = _CTX["task_id"]
+        if not fields.get("session_id") and _CTX.get("session_id"):
+            fields["session_id"] = _CTX["session_id"]
         log_usage("search_qdrant", **fields)
     except Exception:  # noqa: BLE001
         logger.warning("retrieval_cache.log_cache_event 失败（命中率埋点）", exc_info=True)
